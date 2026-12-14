@@ -5,7 +5,8 @@
 
 | Name      | Platform | Description                                   | Description | Value |
 | --------- | -------- | --------------------------------------------- | ----------- | ----- |
-| host_repo | Github   | Host User and Repository to workflow dispatch |             |       |
+| host_user | Github   | Host User and Repository to workflow dispatch |             |       |
+| host_repo | Github   | Host Repository name contains action file     |             |       |
 | host_keys | Github   | Access Token to workflow dispatch             |             |       |
 | labs_repo | Github   |                                               |             |       |
 | labs_keys | Github   |                                               |             |       |
@@ -13,7 +14,8 @@
 
 | Name      | Platform | Layer | Description                                   | Value |
 | --------- | -------- | ----- | --------------------------------------------- | ----- |
-| node_repo | Github   | host  | Package Repository User and Repo              |       |
+| node_user | Github   | host  | Package Repository User and Repo              |       |
+| node_repo | Github   | host  | Node repository name contain action file      |       |
 | node_keys | Github   | host  | Access Token to workflow dispatch             |       |
 | host_repo | Github   | host  | Host User and Repository to workflow dispatch |       |
 | host_keys | Github   | host  | Access Token to workflow dispatch             |       |
@@ -26,8 +28,8 @@
 | --------- | -------- | ----- | ----------- | ----- |
 | TELE_KEYS | Telegram | host  |             |       |
 | TELE_ROOT | Telegram | host  |             |       |
-| TELE_TEAM | Telegram | host  |             |       |
-| TELE_NODE | Telegram | host  |             |       |
+| TELE_TEAM | Telegram | host  | Telegram group id            |       |
+| TELE_CHAT | Telegram | host  | Telegram topic id             |       |
 
 ### apis
 
@@ -48,11 +50,13 @@
 | SSHD_USER | Github   | host  |             |       |
 | SSHD_SRV1 | Github   | host  |             |       |
 | ETC       |          |       |             |       |
+
 ### mail
 
 | Name | Platform | Layer | Description |
 | ---- | -------- | ----- | ----------- |
 |      |          | host  |             |
+
 ### pack
 
 | Name       | Platform | Layer | Description                 | Value |
@@ -79,6 +83,7 @@
 | SOFR_KEYS | SourceForge |       |             |       |
 | GLAB_USER | GitLab      |       |             |       |
 | GLAB_KEYS | GitLab      |       |             |       |
+
 ## access
 
 ### host
