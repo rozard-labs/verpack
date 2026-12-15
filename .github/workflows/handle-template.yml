@@ -18,6 +18,14 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Parsing reponame
+        id: parse
+        env:
+          FULL_REPO: ${{ github.event.client_payload.node_repo }}
+        run: |
+          REPO_NAME="${FULL_REPO#*/}"
+          echo "repo_name=$REPO_NAME" >> "$GITHUB_OUTPUT"
+
       - name: Generate dispatch token for app node
         id: app-token
         uses: actions/create-github-app-token@v3
@@ -26,7 +34,7 @@ jobs:
           app-id: ${{ secrets.APPS_UNIQ }}
           private-key: ${{ secrets.APPS_KEYS }}
           owner: ${{ github.event.client_payload.node_user }}
-          repositories: ${{ github.event.client_payload.node_repo#*/ }}
+          repositories: ${{ steps.parse.outputs.repo_name }}
       
       - name: Generate dumy content
         id: message
