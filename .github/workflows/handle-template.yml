@@ -24,14 +24,14 @@ jobs:
           FULL_REPO: ${{ github.event.client_payload.node_repo }}
         run: |
          echo "user=${FULL_REPO%%/*}" >> "$GITHUB_OUTPUT"
-         echo "repo=${FULL_REPO#*/}" >> "$GITHUB_OUTPUT"
+         echo "repo=${FULL_REPO#*/}"  >> "$GITHUB_OUTPUT"
 
       - name: Generate dispatch token for app node
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
           permission-contents: write
-          app-id: ${{ secrets.APPS_UNIQ }}
+          client-id: ${{ secrets.APPS_UNIQ }}
           private-key: ${{ secrets.APPS_KEYS }}
           owner: ${{ steps.parse.outputs.user }}
           repositories: ${{ steps.parse.outputs.repo }}
