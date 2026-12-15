@@ -26,7 +26,7 @@ jobs:
           app-id: ${{ secrets.APPS_UNIQ }}
           private-key: ${{ secrets.APPS_KEYS }}
           owner: ${{ github.event.client_payload.node_user }}
-          repositories: ${{ github.event.client_payload.node_repo }}
+          repositories: ${{ github.event.client_payload.node_repo#*/ }}
       
       - name: Generate dumy content
         id: message
@@ -37,7 +37,7 @@ jobs:
           echo "task=$TASK" >> $GITHUB_OUTPUT
           echo "date=$DATE" >> $GITHUB_OUTPUT
 
-      - name: Sending output to node\
+      - name: Sending output to node
         if: always() # Tetap kirim laporan meskipun step sebelumnya gagal
         env:
           node: ${{ github.event.client_payload.node_repo }}
