@@ -2,15 +2,15 @@ name: Handler Template
 
 on:
   repository_dispatch:
-    types: [testing-handle]
+    types: [testing-triger]
 
 permissions:
-  contents: write
   pages: write
+  contents: write
   id-token: write
 
 jobs:
-  build:
+  prepare:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout build repository
@@ -18,27 +18,35 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Generate installation token for Org A
-        id: org-a-token
-        uses: actions/create-github-app-token@v1
+      - name: Generate dispatch token for app node
+        id: app-token
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ secrets.APPS_NAME }}
-          private-key: ${{ secrets.APPS_NAME }}
-          installation-id: ${{ secrets.APPS_UNIQ }}
+          permission-contents: write
+          app-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ github.event.client_payload.node_user }}
+          repositories: ${{ github.event.client_payload.node_repo }}
+      
+      - name: Generate dumy content
+        id: message
+        run: |
+          TASK="${{ github.event.client_payload.task_id }}"
+          DATE="Build sukses pada $(date -u)"
+          
+          echo "task=$TASK" >> $GITHUB_OUTPUT
+          echo "date=$DATE" >> $GITHUB_OUTPUT
 
-      - name: Checkout content repository from Org A
-        uses: actions/checkout@v4
-        with:
-          repository: radova-core/release
-          ref: main
-          path: content
-          token: ${{ steps.org-a-token.outputs.token }}
-
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v3
-        with:
-          hugo-version: 'latest'
-          extended: true
-
-      - name: Build site with Hugo
-        run: hugo --minify
+      - name: Sending output to node
+        if: always() # Tetap kirim laporan meskipun step sebelumnya gagal
+        env:
+          host: ${{ steps.app-token.outputs.owner }}
+          apps: ${{ steps.app-token.outputs.repositories }}
+        run: |
+          curl --fail --show-error --request POST \
+            --url "https://api.github.com/repos/${host}/${apps}/dispatches" \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${{ steps.app-token.outputs.token }}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --data '{"event_type":"testing-callback","client_payload":{"stat":"${{ job.status }}",  "task":"${{ steps.message.outputs.task }}", "date":"${{ steps.message.outputs.date }}","sha":"${{ github.sha }}"}}'
+  
