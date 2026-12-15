@@ -30,7 +30,7 @@ jobs:
       - name: Checkout content repository from Org A
         uses: actions/checkout@v4
         with:
-          repository: radova-core/profile
+          repository: radova-core/release
           ref: main
           path: content
           token: ${{ steps.org-a-token.outputs.token }}
