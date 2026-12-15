@@ -1,9 +1,8 @@
-name: Build Hugo Site
+name: Handler Template
 
 on:
   repository_dispatch:
-    types: [content-updated]
-  workflow_dispatch:
+    types: [testing-handle]
 
 permissions:
   contents: write
