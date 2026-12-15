@@ -37,14 +37,13 @@ jobs:
           echo "task=$TASK" >> $GITHUB_OUTPUT
           echo "date=$DATE" >> $GITHUB_OUTPUT
 
-      - name: Sending output to node
+      - name: Sending output to node\
         if: always() # Tetap kirim laporan meskipun step sebelumnya gagal
         env:
-          host: ${{ steps.app-token.outputs.owner }}
-          apps: ${{ steps.app-token.outputs.repositories }}
+          node: ${{ github.event.client_payload.node_repo }}
         run: |
           curl --fail --show-error --request POST \
-            --url "https://api.github.com/repos/${host}/${apps}/dispatches" \
+            --url "https://api.github.com/repos/${node}/dispatches" \
             --header "Accept: application/vnd.github+json" \
             --header "Authorization: Bearer ${{ steps.app-token.outputs.token }}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
