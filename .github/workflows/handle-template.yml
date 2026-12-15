@@ -18,7 +18,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Parsing reponame
+      - name: Parsing repository name
         id: parse
         env:
           FULL_REPO: ${{ github.event.client_payload.node_repo }}
