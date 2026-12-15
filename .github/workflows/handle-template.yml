@@ -23,8 +23,8 @@ jobs:
         env:
           FULL_REPO: ${{ github.event.client_payload.node_repo }}
         run: |
-          REPO_NAME="${FULL_REPO#*/}"
-          echo "repo_name=$REPO_NAME" >> "$GITHUB_OUTPUT"
+         echo "user=${FULL_REPO%%/*}" >> "$GITHUB_OUTPUT"
+         echo "repo=${FULL_REPO#*/}" >> "$GITHUB_OUTPUT"
 
       - name: Generate dispatch token for app node
         id: app-token
@@ -33,8 +33,8 @@ jobs:
           permission-contents: write
           app-id: ${{ secrets.APPS_UNIQ }}
           private-key: ${{ secrets.APPS_KEYS }}
-          owner: ${{ github.event.client_payload.node_user }}
-          repositories: ${{ steps.parse.outputs.repo_name }}
+          owner: ${{ steps.parse.outputs.user }}
+          repositories: ${{ steps.parse.outputs.repo }}
       
       - name: Generate dumy content
         id: message
