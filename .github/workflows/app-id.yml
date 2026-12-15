@@ -1,0 +1,45 @@
+name: Build Hugo Site
+
+on:
+  repository_dispatch:
+    types: [content-updated]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Generate installation token for Org A
+        id: org-a-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APPS_NAME }}
+          private-key: ${{ secrets.APPS_NAME }}
+          installation-id: ${{ secrets.APPS_UNIQ }}
+
+      - name: Checkout content repository from Org A
+        uses: actions/checkout@v4
+        with:
+          repository: radova-core/profile
+          ref: main
+          path: content
+          token: ${{ steps.org-a-token.outputs.token }}
+
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: 'latest'
+          extended: true
+
+      - name: Build site with Hugo
+        run: hugo --minify
