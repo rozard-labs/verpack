@@ -2,7 +2,7 @@ name: Handler Template
 
 on:
   repository_dispatch:
-    types: [update-profile-release]
+    types: [tupdate-distro-release]
 
 permissions:
   pages: write
