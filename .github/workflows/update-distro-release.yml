@@ -17,12 +17,12 @@ jobs:
       changed_dirs_json: ${{ steps.detect_source.outputs.changed_dirs_json }}
       has_changes: ${{ steps.detect_source.outputs.has_changes }}
     steps:
-      - name: Checkout host repository
+      - name: 1. Checkout host repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: Parsing repository name
+      - name: 2. Parsing repository name
         id: parse
         env:
           repo_meta: ${{ github.event.client_payload.node_repo }}
@@ -30,7 +30,7 @@ jobs:
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
-      - name: Generate token for app
+      - name: 3. Generate token for app
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -40,7 +40,7 @@ jobs:
           owner: ${{ steps.parse.outputs.user }}
           repositories: ${{ steps.parse.outputs.repo }}
 
-      - name: Checkout node repository
+      - name: 4. Checkout node repository
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.client_payload.sha || 'main' }}
@@ -51,7 +51,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
-      - name: Check repository has change
+      - name: 5. Check repository has change
         id: detect_source
         env:
           meta_sha: ${{ github.event.client_payload.sha }}
@@ -60,7 +60,7 @@ jobs:
           verpack_release_check_repo_head
           
 
-      - name: Generate dumy content
+      - name: 6. Generate dumy content
         id: message
         run: |
           TASK="${{ github.event.client_payload.task_id }}"
@@ -69,7 +69,7 @@ jobs:
           echo "task=$TASK" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
-      - name: Sending output to node
+      - name: 7. Sending output to node
         if: always()
         env:
           stat: ${{ job.status }}
