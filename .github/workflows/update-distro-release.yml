@@ -25,15 +25,10 @@ jobs:
       - name: Parsing repository name
         id: parse
         env:
-          FULL_REPO: ${{ github.event.client_payload.node_repo }}
+          repo_meta: ${{ github.event.client_payload.node_repo }}
         run: |
-          if [ -z "$FULL_REPO" ] || [[ "$FULL_REPO" != */* ]]; then
-            echo "client_payload.node_repo tidak valid: '$FULL_REPO'" >&2
-            exit 1
-          fi
-
-          echo "user=${FULL_REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "repo=${FULL_REPO#*/}" >> "$GITHUB_OUTPUT"
+          source release/scripts/pack
+          verpack_release_parse_repo_meta
 
       - name: Generate token for gitapp
         id: app-token
