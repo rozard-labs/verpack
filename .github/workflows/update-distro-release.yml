@@ -72,11 +72,11 @@ jobs:
       - name: Sending output to node
         if: always()
         env:
-          node: ${{ github.event.client_payload.node_repo }}
           stat: ${{ job.status }}
           task: ${{ steps.message.outputs.task }}
           date: ${{ steps.message.outputs.date }}
           sha: ${{ github.event.client_payload.sha }}
+          node: ${{ github.event.client_payload.node_repo }}
           changed_dirs: ${{ steps.detect_source.outputs.changed_dirs }}
         run: |
           PAYLOAD=$(jq -n \
