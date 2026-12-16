@@ -112,12 +112,62 @@ jobs:
           # shortcut: placeholder ISO builder; wire your ISO build command here.
           echo "Creating release ISO for profile=$os_profile from $source_path"
 
-  handler:
+  cooldown:
     needs: [prepare, builder]
-    if: always() && needs.prepare.result == 'success'
+    if: needs.prepare.result == 'success' && needs.builder.result == 'success' && needs.prepare.outputs.batchs_have == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: 3.1 Generate token for app
+      - name: 3.1 Generate token for host repo (Org B)
+        id: host-token
+        uses: actions/create-github-app-token@v3
+        with:
+          permission-contents: write
+          permission-actions: write
+          client-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: 3.2 Dispatch system-jobcooler for next batch
+        env:
+          gh_token: ${{ steps.host-token.outputs.token }}
+          wait_min: "2"
+          mode_run: "repository_dispatch"
+          next_evn: "distro-release-updater"
+          data_raw: ${{ toJson(fromJson(format('{{"node_repo":{0},"sha":{1},"task_id":{2},"changed_dirs":{3}}}', toJson(github.event.client_payload.node_repo), toJson(github.event.client_payload.sha), toJson(github.event.client_payload.task_id), toJson(needs.prepare.outputs.runers_list)))) }}
+        run: |
+          set -euo pipefail
+
+          BODY=$(jq -n \
+            --arg queue_group "distro-${{ github.event.client_payload.task_id || 'default' }}" \
+            --arg wait_minutes "$wait_min" \
+            --arg dispatch_mode "$mode_run" \
+            --arg next_event_type "$next_evn" \
+            --argjson next_payload "$data_raw" \
+            '{
+              event_type: "system-jobcooler",
+              client_payload: {
+                queue_group: $queue_group,
+                wait_minutes: $wait_minutes,
+                dispatch_mode: $dispatch_mode,
+                next_event_type: $next_event_type,
+                next_payload: $next_payload
+              }
+            }')
+
+          curl --fail --show-error --request POST \
+            --url "https://api.github.com/repos/${GITHUB_REPOSITORY}/dispatches" \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${gh_token}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --data "$BODY"
+
+  handler:
+    needs: [prepare, builder, cooldown]
+    if: always() && needs.prepare.result == 'success' && (needs.prepare.outputs.batchs_have != 'true' || needs.builder.result != 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 4.1 Generate token for node repo (Org A)
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -127,31 +177,32 @@ jobs:
           owner: ${{ needs.prepare.outputs.noders_user }}
           repositories: ${{ needs.prepare.outputs.noders_repo }}
 
-      - name: 3.2 Generate dummy content
+      - name: 4.2 Generate dummy content
         id: message
         env:
           task_id: ${{ github.event.client_payload.task_id }}
-          build_status: ${{ needs.build-iso.result }}
+          build_status: ${{ needs.builder.result }}
         run: |
           DATE="Build (${build_status}) pada $(date -u)"
           echo "task=$task_id" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
-      - name: 3.3 Sending output to node
+      - name: 4.3 Sending output to node
         env:
-          stat: ${{ needs.build-iso.result }}
-          task: ${{ steps.message.outputs.task }}
-          date: ${{ steps.message.outputs.date }}
-          sha: ${{ github.event.client_payload.sha }}
-          node: ${{ github.event.client_payload.node_repo }}
-          changed_dirs: ${{ needs.prepare.outputs.runers_list }}
+          gh_token: ${{ steps.app-token.outputs.token }}
+          node_url: ${{ github.event.client_payload.node_repo }}
+          stat_val: ${{ needs.builder.result }}
+          task_val: ${{ steps.message.outputs.task }}
+          date_val: ${{ steps.message.outputs.date }}
+          sha_hash: ${{ github.event.client_payload.sha }}
+          dirs_rem: ${{ needs.prepare.outputs.runers_list }}
         run: |
           PAYLOAD=$(jq -n \
-            --arg stat "$stat" \
-            --arg task "$task" \
-            --arg date "$date" \
-            --arg sha "$sha" \
-            --arg changed_dirs "$changed_dirs" \
+            --arg stat "$stat_val" \
+            --arg task "$task_val" \
+            --arg date "$date_val" \
+            --arg sha "$sha_hash" \
+            --arg changed_dirs "$dirs_rem" \
             '{
               event_type: "distro-release-updated",
               client_payload: {
@@ -164,8 +215,8 @@ jobs:
             }')
 
           curl --fail --show-error --request POST \
-            --url "https://api.github.com/repos/${node}/dispatches" \
+            --url "https://api.github.com/repos/${node_url}/dispatches" \
             --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${{ steps.app-token.outputs.token }}" \
+            --header "Authorization: Bearer ${gh_token}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
             --data "$PAYLOAD"
