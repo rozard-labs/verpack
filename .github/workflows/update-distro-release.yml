@@ -1,4 +1,4 @@
-name: Handlre Distro Update
+name: Distro Release Handler
 
 on:
   repository_dispatch:
