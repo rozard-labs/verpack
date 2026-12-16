@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         dir: ${{ fromJson(needs.prepare.outputs.matrix_dirs) }}
     steps:
