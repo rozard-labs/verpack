@@ -75,14 +75,23 @@
 
 ### repo
 
-| Name      | Platform    | Layer | Description | Value |
-| --------- | ----------- | ----- | ----------- | ----- |
-| CDBR_KEYS | Codeberg    |       |             |       |
-| CDBR_USER | Codeberg    |       |             |       |
-| SOFR_KEYS | SourceForge |       |             |       |
-| SOFR_KEYS | SourceForge |       |             |       |
-| GLAB_USER | GitLab      |       |             |       |
-| GLAB_KEYS | GitLab      |       |             |       |
+| Name      | Platform         | Layer | Description                  | Value |
+| --------- | ---------------- | ----- | ---------------------------- | ----- |
+| CDBR_KEYS | Codeberg         |       |                              |       |
+| CDBR_USER | Codeberg         |       |                              |       |
+| GLAB_USER | GitLab           |       |                              |       |
+| GLAB_KEYS | GitLab           |       |                              |       |
+
+
+### release
+
+| Property  | Platform         | Layer | Description                  | Value |
+| --------- | ---------------- | ----- | ---------------------------- | ----- |
+| SOFR_PATH | SourceForge      |       | rysnc path for source forge  |       |
+| SOFR_USER | SourceForge      |       | ssh user for source forge    |       |
+| SOFR_KEYS | SourceForge      |       | ssh keys for source forge    |       |
+| INAR_ACCK | Internet Archive |       | Internet Archive Access Keys |       |
+| INAR_SECK | Internet Archive |       | Internet Archive Secret Keys |       |
 
 ## access
 
