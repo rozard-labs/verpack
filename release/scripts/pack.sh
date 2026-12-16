@@ -12,6 +12,6 @@ verpack_release_parse_repo_meta() {
         exit 1
     fi
 
-    echo "user=${FULLrepo_meta_REPO%%/*}" >> "$GITHUB_OUTPUT"
-    echo "repo=${repo_meta#*/}" >> "$GITHUB_OUTPUT"
+    echo "user=${$repo_meta%%/*}" >> "$GITHUB_OUTPUT"
+    echo "repo=${$repo_meta#*/}" >> "$GITHUB_OUTPUT"
 }
