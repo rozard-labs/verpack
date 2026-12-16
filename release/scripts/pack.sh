@@ -27,8 +27,10 @@ verpack_release_check_repo_head() {
     TARGET_COMMIT=$(git -C target rev-parse "${meta_sha}^{commit}")
 
         if git -C target rev-parse --verify "${TARGET_COMMIT}~1" >/dev/null 2>&1; then
+
             CHANGED_FILES=$(git -C target diff --name-only "${TARGET_COMMIT}~1" "$TARGET_COMMIT")
         else
+
             CHANGED_FILES=$(git -C target diff-tree --no-commit-id --name-only -r "$TARGET_COMMIT")
         fi
 
@@ -51,14 +53,15 @@ verpack_release_check_repo_head() {
 
         echo "changed_dirs_data=" >> "$GITHUB_OUTPUT"
         echo "changed_dirs_json=[]" >> "$GITHUB_OUTPUT"
-        echo "has_changes=false" >> "$GITHUB_OUTPUT"
-        echo "Tidak ada perubahan pada subdirektori di dalam source/"
+        echo "repository_change=false" >> "$GITHUB_OUTPUT"
+        echo "Nothing Change/"
+
     else
 
         CHANGED_JSON=$(printf '%s\n' "$DIRS_LINES" | jq -R . | jq -cs .)
         echo "changed_dirs_data=${CHANGED_DATA}" >> "$GITHUB_OUTPUT"
         echo "changed_dirs_json=${CHANGED_JSON}" >> "$GITHUB_OUTPUT"
-        echo "has_changes=true" >> "$GITHUB_OUTPUT"
-        echo "Perubahan terdeteksi di source/: ${CHANGED_DATA}"
+        echo "repository_change=true" >> "$GITHUB_OUTPUT"
+        echo "Have change/: ${CHANGED_DATA}"
     fi
 }
