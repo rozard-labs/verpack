@@ -13,16 +13,23 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      changed_dirs: ${{ steps.detect_source.outputs.changed_dirs }}
-      changed_dirs_json: ${{ steps.detect_source.outputs.changed_dirs_json }}
-      has_changes: ${{ steps.detect_source.outputs.has_changes }}
+      active_dirs: ${{ steps.detect_source.outputs.active_dirs }}
+      change_data: ${{ steps.detect_source.outputs.change_data }}
+      matrix_dirs: ${{ steps.detect_source.outputs.change_json }}
+      lister_dirs: ${{ steps.detect_source.outputs.lister_dirs }}
+      batchs_have: ${{ steps.detect_source.outputs.batchs_have }}
+      runers_list: ${{ steps.detect_source.outputs.runers_list }}
+      noders_user: ${{ steps.detect_source.outputs.noders_user }}
+      noders_repo: ${{ steps.detect_source.outputs.noders_repo }}
+      change_repo: ${{ steps.detect_source.outputs.change_repo }}
+
     steps:
-      - name: 1. Checkout host repository
+      - name: 1.1 Checkout host repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: 2. Parsing repository name
+      - name: 2.1 Parsing repository name
         id: parse
         env:
           repo_meta: ${{ github.event.client_payload.node_repo }}
@@ -30,7 +37,7 @@ jobs:
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
-      - name: 3. Generate token for app
+      - name: 3.1 Generate token for app
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -40,7 +47,7 @@ jobs:
           owner: ${{ steps.parse.outputs.user }}
           repositories: ${{ steps.parse.outputs.repo }}
 
-      - name: 4. Checkout node repository
+      - name: 4.1 Checkout node repository
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.client_payload.sha || 'main' }}
@@ -51,33 +58,93 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
-      - name: 5. Check repository has change
+      - name: 5.1 Check repository has change
         id: detect_source
         env:
           meta_sha: ${{ github.event.client_payload.sha }}
+          queued_dirs: ${{ github.event.client_payload.changed_dirs }}
+          repo_user: ${{ steps.parse.outputs.user }}
+          repo_name: ${{ steps.parse.outputs.repo }}
         run: |
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_check_repo_head
-          
 
-      - name: 6. Generate dumy content
-        id: message
+  builder:
+    needs: prepare
+    if: needs.prepare.outputs.matrix_dirs != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        dir: ${{ fromJson(needs.prepare.outputs.matrix_dirs) }}
+    steps:
+      - name: 2.1 Checkout host repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: 2.2 Generate token for app
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          permission-contents: write
+          client-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ needs.prepare.outputs.noders_user }}
+          repositories: ${{ needs.prepare.outputs.noders_repo }}
+
+      - name: 2.3 Checkout OS profile dir
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.client_payload.sha || 'main' }}
+          path: target
+          sparse-checkout: source/${{ matrix.dir }}
+          sparse-checkout-cone-mode: true
+          token: ${{ steps.app-token.outputs.token }}
+          repository: ${{ github.event.client_payload.node_repo }}
+
+      - name: 2.4 Create release ISO for ${{ matrix.dir }}
+        env:
+          os_profile: ${{ matrix.dir }}
+          source_path: target/source/${{ matrix.dir }}
         run: |
-          TASK="${{ github.event.client_payload.task_id }}"
-          DATE="Build sukses pada $(date -u)"
+          # shortcut: placeholder ISO builder; wire your ISO build command here.
+          echo "Creating release ISO for profile=$os_profile from $source_path"
 
-          echo "task=$TASK" >> "$GITHUB_OUTPUT"
+  handler:
+    needs: [prepare, builder]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 3.1 Generate token for app
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          permission-contents: write
+          client-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ needs.prepare.outputs.noders_user }}
+          repositories: ${{ needs.prepare.outputs.noders_repo }}
+
+      - name: 3.2 Generate dummy content
+        id: message
+        env:
+          task_id: ${{ github.event.client_payload.task_id }}
+          build_status: ${{ needs.build-iso.result }}
+        run: |
+          DATE="Build (${build_status}) pada $(date -u)"
+          echo "task=$task_id" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
-      - name: 7. Sending output to node
-        if: always()
+      - name: 3.3 Sending output to node
         env:
-          stat: ${{ job.status }}
+          stat: ${{ needs.build-iso.result }}
           task: ${{ steps.message.outputs.task }}
           date: ${{ steps.message.outputs.date }}
           sha: ${{ github.event.client_payload.sha }}
           node: ${{ github.event.client_payload.node_repo }}
-          changed_dirs: ${{ steps.detect_source.outputs.changed_dirs }}
+          changed_dirs: ${{ needs.prepare.outputs.runers_list }}
         run: |
           PAYLOAD=$(jq -n \
             --arg stat "$stat" \
