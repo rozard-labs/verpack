@@ -2,7 +2,7 @@ name: Distro Release Handler
 
 on:
   repository_dispatch:
-    types: [distro-release-update]
+    types: [distro-release-updater]
 
 permissions:
   pages: write
@@ -55,5 +55,5 @@ jobs:
             --header "Accept: application/vnd.github+json" \
             --header "Authorization: Bearer ${{ steps.app-token.outputs.token }}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data '{"event_type":"distro-release-handler","client_payload":{"stat":"${{ job.status }}",  "task":"${{ steps.message.outputs.task }}", "date":"${{ steps.message.outputs.date }}","sha":"${{ github.sha }}"}}'
+            --data '{"event_type":"distro-release-updated","client_payload":{"stat":"${{ job.status }}",  "task":"${{ steps.message.outputs.task }}", "date":"${{ steps.message.outputs.date }}","sha":"${{ github.sha }}"}}'
   
