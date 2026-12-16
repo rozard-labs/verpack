@@ -12,6 +12,10 @@ permissions:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    outputs:
+      changed_dirs: ${{ steps.detect_source.outputs.changed_dirs }}
+      changed_dirs_json: ${{ steps.detect_source.outputs.changed_dirs_json }}
+      has_changes: ${{ steps.detect_source.outputs.has_changes }}
     steps:
       - name: Checkout host repository
         uses: actions/checkout@v5
@@ -23,8 +27,13 @@ jobs:
         env:
           FULL_REPO: ${{ github.event.client_payload.node_repo }}
         run: |
-         echo "user=${FULL_REPO%%/*}" >> "$GITHUB_OUTPUT"
-         echo "repo=${FULL_REPO#*/}"  >> "$GITHUB_OUTPUT"
+          if [ -z "$FULL_REPO" ] || [[ "$FULL_REPO" != */* ]]; then
+            echo "client_payload.node_repo tidak valid: '$FULL_REPO'" >&2
+            exit 1
+          fi
+
+          echo "user=${FULL_REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "repo=${FULL_REPO#*/}" >> "$GITHUB_OUTPUT"
 
       - name: Generate token for gitapp
         id: app-token
@@ -39,28 +48,36 @@ jobs:
       - name: Checkout node repository
         uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ github.event.client_payload.sha || 'main' }}
           path: target
+          fetch-depth: 0
           sparse-checkout: source
           sparse-checkout-cone-mode: true
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
       - name: Check target directory
+        id: detect_source
+        env:
+          PAYLOAD_SHA: ${{ github.event.client_payload.sha }}
         run: |
-      
           git config --global --add safe.directory "$(pwd)/target"
+          git -C target config core.fileMode false
 
-          SHA="${{ github.sha }}"
-          if [ -n "$SHA" ] && git -C target rev-parse --verify "${SHA}~1" >/dev/null 2>&1; then
-            CHANGED_FILES=$(git -C target diff --name-only "${SHA}~1" "$SHA")
+          if [ -n "$PAYLOAD_SHA" ] && git -C target rev-parse --verify "${PAYLOAD_SHA}^{commit}" >/dev/null 2>&1; then
+            TARGET_COMMIT=$(git -C target rev-parse "${PAYLOAD_SHA}^{commit}")
+            if git -C target rev-parse --verify "${TARGET_COMMIT}~1" >/dev/null 2>&1; then
+              CHANGED_FILES=$(git -C target diff --name-only "${TARGET_COMMIT}~1" "$TARGET_COMMIT")
+            else
+              CHANGED_FILES=$(git -C target diff-tree --no-commit-id --name-only -r "$TARGET_COMMIT")
+            fi
           elif git -C target rev-parse --verify "HEAD~1" >/dev/null 2>&1; then
             CHANGED_FILES=$(git -C target diff --name-only HEAD~1 HEAD)
           else
             CHANGED_FILES=$(git -C target ls-tree -r --name-only HEAD)
           fi
 
-          # Ekstrak semua nama direktori tingkat pertama di dalam source/ (contoh: latest, chapter-ikaria, dll.)
+          # Ekstrak nama subdirektori tingkat pertama di dalam source/ secara dinamis
           DIRS_LINES=$(echo "$CHANGED_FILES" \
             | awk -F'/' '/^source\/[^/]+\// {print $2}' \
             | sort -u)
@@ -79,26 +96,46 @@ jobs:
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
             echo "Perubahan terdeteksi di source/: ${CHANGED_CSV}"
           fi
-      
 
       - name: Generate dumy content
         id: message
         run: |
           TASK="${{ github.event.client_payload.task_id }}"
           DATE="Build sukses pada $(date -u)"
-          
-          echo "task=$TASK" >> $GITHUB_OUTPUT
-          echo "date=$DATE" >> $GITHUB_OUTPUT
+
+          echo "task=$TASK" >> "$GITHUB_OUTPUT"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
       - name: Sending output to node
-        if: always() # Tetap kirim laporan meskipun step sebelumnya gagal
+        if: always()
         env:
           node: ${{ github.event.client_payload.node_repo }}
+          stat: ${{ job.status }}
+          task: ${{ steps.message.outputs.task }}
+          date: ${{ steps.message.outputs.date }}
+          sha: ${{ github.event.client_payload.sha }}
+          changed_dirs: ${{ steps.detect_source.outputs.changed_dirs }}
         run: |
+          PAYLOAD=$(jq -n \
+            --arg stat "$stat" \
+            --arg task "$task" \
+            --arg date "$date" \
+            --arg sha "$sha" \
+            --arg changed_dirs "$changed_dirs" \
+            '{
+              event_type: "distro-release-updated",
+              client_payload: {
+                stat: $stat,
+                task: $task,
+                date: $date,
+                sha: $sha,
+                changed_dirs: $changed_dirs
+              }
+            }')
+
           curl --fail --show-error --request POST \
             --url "https://api.github.com/repos/${node}/dispatches" \
             --header "Accept: application/vnd.github+json" \
             --header "Authorization: Bearer ${{ steps.app-token.outputs.token }}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data '{"event_type":"distro-release-updated","client_payload":{"stat":"${{ job.status }}",  "task":"${{ steps.message.outputs.task }}", "date":"${{ steps.message.outputs.date }}","sha":"${{ github.sha }}"}}'
-  
+            --data "$PAYLOAD"
