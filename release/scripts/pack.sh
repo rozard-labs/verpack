@@ -124,6 +124,57 @@ verpack_release_check_repo_head() {
     echo "Have change/: ${act_csv} (batch=${bch_json}, remaining=${rem_list})"
 }
 
+
+verpack_release_mark_head_built() {
+
+    # Runner working root, active profile directory, target SHA, and update flag
+    local wrk_root prf_name bld_shax set_flag st_rel st_file bld_date
+    wrk_root="$(pwd)"
+    prf_name="${os_chapt:-${os_profile:-latest}}"
+    bld_shax="${meta_sha:-${sha_hash:-}}"
+    set_flag="${head_set:-${head_push:-${push_target_head:-false}}}"
+    st_rel="${mark_path:-${head_mark_file:-release/built-heads.json}}"
+    st_file="${wrk_root}/target/${st_rel}"
+    bld_date="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+    if [ ! -d "${wrk_root}/target" ]; then
+        echo "Error: target repository directory not found at ${wrk_root}/target" >&2
+        return 1
+    fi
+
+    local iso_dir
+    iso_dir="${iso_output_dir:-$(realpath -m "${wrk_root}/release/output/${prf_name}")}"
+    if [ ! -d "$iso_dir" ] || ! compgen -G "${iso_dir}/*.iso" >/dev/null; then
+        echo "Error: no built ISO found in ${iso_dir}; skipping HEAD update" >&2
+        return 1
+    fi
+
+    mkdir -p "$(dirname "$st_file")"
+    if [ ! -f "$st_file" ]; then
+        printf '{}\n' > "$st_file"
+    fi
+
+    if command -v jq >/dev/null 2>&1; then
+        jq --arg dir "$prf_name" --arg sha "$bld_shax" --arg ts "$bld_date" \
+            '.[$dir] = {sha: $sha, updated_at: $ts}' "$st_file" > "${st_file}.tmp"
+        mv "${st_file}.tmp" "$st_file"
+    else
+        printf '%s:%s:%s\n' "$prf_name" "$bld_shax" "$bld_date" >> "${st_file}.log"
+    fi
+
+    if [ "$set_flag" = "true" ] && [ -d "${wrk_root}/target/.git" ]; then
+        git config --global --add safe.directory "${wrk_root}/target"
+        git -C "${wrk_root}/target" config user.name "${git_user_name:-verpack-bot}"
+        git -C "${wrk_root}/target" config user.email "${git_user_email:-bot@users.noreply.github.com}"
+        git -C "${wrk_root}/target" add "$st_rel"
+        if ! git -C "${wrk_root}/target" diff --cached --quiet; then
+            git -C "${wrk_root}/target" commit -m "chore(release): update built HEAD for ${prf_name}"
+            git -C "${wrk_root}/target" push
+        fi
+    fi
+}
+
+
 verpack_release_build_chaptered() {
 
     # Runner working root directory when the build function is invoked

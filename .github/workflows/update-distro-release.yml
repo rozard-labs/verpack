@@ -33,7 +33,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 2.1 Parsing repository name
+      - name: 1.2 Parsing repository name
         id: parse
         env:
           # Target node repository ("owner/repo") from the repository_dispatch payload
@@ -42,7 +42,7 @@ jobs:
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
-      - name: 3.1 Generate token for app
+      - name: 1.3 Generate token for app
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -52,7 +52,7 @@ jobs:
           owner: ${{ steps.parse.outputs.user }}
           repositories: ${{ steps.parse.outputs.repo }}
 
-      - name: 4.1 Checkout node repository
+      - name: 1.4 Checkout node repository
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.client_payload.sha || 'main' }}
@@ -63,7 +63,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
-      - name: 5.1 Check repository has change
+      - name: 1.5 Check repository has change
         id: detect_source
         env:
           # Target commit SHA in the node repository to inspect for changes
@@ -131,6 +131,15 @@ jobs:
         run: |
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_repository_push
+
+      - name: 2.6 Update target HEAD after build
+        env:
+          os_chapt: ${{ matrix.dir }}
+          meta_sha: ${{ github.event.client_payload.sha }}
+          head_set: "true"
+        run: |
+          source "$(pwd)/release/scripts/pack.sh"
+          verpack_release_mark_head_built
 
   cooldown:
     needs: [prepare, builder]
