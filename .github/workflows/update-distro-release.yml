@@ -27,7 +27,7 @@ jobs:
         env:
           repo_meta: ${{ github.event.client_payload.node_repo }}
         run: |
-          source release/scripts/pack
+          source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
       - name: Generate token for gitapp
