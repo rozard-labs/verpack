@@ -13,7 +13,7 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout build repository
+      - name: Checkout host repository
         uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -35,6 +35,23 @@ jobs:
           private-key: ${{ secrets.APPS_KEYS }}
           owner: ${{ steps.parse.outputs.user }}
           repositories: ${{ steps.parse.outputs.repo }}
+
+      - name: Checkout node repository
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.event.client_payload.node_repo }}
+          ref: main
+          path: target
+          token: ${{ steps.app-token.outputs.token }}
+          
+      - name: Check target directory
+        run: |
+      
+          echo "host directory"
+          ls -la
+
+          echo "node directory "
+          ls -la target
       
       - name: Generate dumy content
         id: message
