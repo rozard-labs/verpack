@@ -1,4 +1,4 @@
-name: Handler Template
+name: Handlre Distro Update
 
 on:
   repository_dispatch:
