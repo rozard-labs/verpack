@@ -36,7 +36,6 @@ jobs:
       - name: 1.2 Parsing repository name
         id: parse
         env:
-          # Target node repository ("owner/repo") from the repository_dispatch payload
           repo_meta: ${{ github.event.client_payload.node_repo }}
         run: |
           source "$(pwd)/release/scripts/pack.sh"
@@ -66,11 +65,8 @@ jobs:
       - name: 1.5 Check repository has change
         id: detect_source
         env:
-          # Target commit SHA in the node repository to inspect for changes
           meta_sha: ${{ github.event.client_payload.sha }}
-          # Queued comma-separated profile directories passed across batch iterations
           queued_dirs: ${{ github.event.client_payload.changed_dirs }}
-          # Parsed owner and repository name of the target node repository
           repo_user: ${{ steps.parse.outputs.user }}
           repo_name: ${{ steps.parse.outputs.repo }}
         run: |
@@ -112,27 +108,45 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
-      - name: 2.4 Create release ISO for ${{ matrix.dir }}
+      - name: 2.4 Create ${{ matrix.dir }} iso
+        id: build_iso
         env:
-          os_chapt: ${{ matrix.dir }}                 # Active OS profile chapter/directory name from the build matrix
-          src_path: target/source/${{ matrix.dir }}   # Relative source path of the checked-out OS profile inside the runner
+          os_chapt: ${{ matrix.dir }}
+          src_path: target/source/${{ matrix.dir }}
         run: |
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_make_containers
 
-      - name: 2.5 Push release to hose
+      - name: 2.5 Push iso to Internet Archive
+        id: push_inar
+        if: steps.build_iso.outcome == 'success'
         env:
-          os_chapt: ${{ matrix.dir }}                 # Active OS profile name used for output folder lookup and IA item naming
-          inar_acc: ${{ secrets.INAR_ACCK }}          # Internet Archive access key and secret key credentials from secrets
+          os_chapt: ${{ matrix.dir }}
+          inar_acc: ${{ secrets.INAR_ACCK }}
           inar_sec: ${{ secrets.INAR_SECK }}
-          sofr_usr: ${{ secrets.SOFR_USER }}          # SourceForge SSH username, remote rsync path, and private SSH key secret
+        run: |
+          set -euo pipefail
+          source "$(pwd)/release/scripts/pack.sh"
+          verpack_release_repository_inar
+
+      - name: 2.6 Push iso to SourceForge
+        id: push_sofg
+        if: always() && steps.build_iso.outcome == 'success'
+        env:
+          os_chapt: ${{ matrix.dir }}
+          sofr_usr: ${{ secrets.SOFR_USER }}
           sofr_pth: ${{ secrets.SOFR_PATH }}
           sofr_key: ${{ secrets.SOFR_KEYS }}
         run: |
+          set -euo pipefail
+          if ! command -v rsync >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq rsync openssh-client
+          fi
           source "$(pwd)/release/scripts/pack.sh"
-          verpack_release_repository_push
+          verpack_release_repository_sofg
 
-      - name: 2.6 Update target HEAD after build
+      - name: 2.7 Update chapter git head
+        if: success()
         env:
           os_chapt: ${{ matrix.dir }}
           meta_sha: ${{ github.event.client_payload.sha }}
@@ -159,12 +173,11 @@ jobs:
 
       - name: 3.2 Dispatch system-jobcooler for next batch
         env:
-          
-          gh_token: ${{ steps.host-token.outputs.token }}   # GitHub App token authorized to dispatch events on the host repository
-          wait_min: "2"                                     # Cooldown wait duration in minutes before re-dispatching the next batch
-          mode_run: "repository_dispatch"                   # Dispatch mechanism used by system-jobcooler for the follow-up trigger
-          next_evn: "distro-release-updater"                # Event type to re-trigger this workflow for remaining queued profiles
-          data_raw: ${{ toJson(fromJson(format('{{"node_repo":{0},"sha":{1},"task_id":{2},"changed_dirs":{3}}}', toJson(github.event.client_payload.node_repo), toJson(github.event.client_payload.sha), toJson(github.event.client_payload.task_id), toJson(needs.prepare.outputs.runers_list)))) }} 
+          gh_token: ${{ steps.host-token.outputs.token }}
+          wait_min: "2"
+          mode_run: "repository_dispatch"
+          next_evn: "distro-release-updater"
+          data_raw: ${{ toJson(fromJson(format('{{"node_repo":{0},"sha":{1},"task_id":{2},"changed_dirs":{3}}}', toJson(github.event.client_payload.node_repo), toJson(github.event.client_payload.sha), toJson(github.event.client_payload.task_id), toJson(needs.prepare.outputs.runers_list)))) }}
         run: |
           set -euo pipefail
 
@@ -210,9 +223,7 @@ jobs:
       - name: 4.2 Generate dummy content
         id: message
         env:
-          # Task identifier from the initial dispatch payload for status reporting
           task_id: ${{ github.event.client_payload.task_id }}
-          # Outcome status of the builder job ("success", "failure", or "cancelled")
           build_status: ${{ needs.builder.result }}
         run: |
           DATE="Build (${build_status}) pada $(date -u)"
@@ -221,19 +232,12 @@ jobs:
 
       - name: 4.3 Sending output to node
         env:
-          # GitHub App token authorized to send callback dispatches to the node repo
           gh_token: ${{ steps.app-token.outputs.token }}
-          # Target node repository ("owner/repo") receiving the callback event
           node_url: ${{ github.event.client_payload.node_repo }}
-          # Builder job result status reported back in the callback payload
           stat_val: ${{ needs.builder.result }}
-          # Task ID generated in step 4.2
           task_val: ${{ steps.message.outputs.task }}
-          # Timestamped build status summary generated in step 4.2
           date_val: ${{ steps.message.outputs.date }}
-          # Commit SHA from the incoming client_payload
           sha_hash: ${{ github.event.client_payload.sha }}
-          # Remaining unprocessed profile directories from prepare output
           dirs_rem: ${{ needs.prepare.outputs.runers_list }}
         run: |
           PAYLOAD=$(jq -n \

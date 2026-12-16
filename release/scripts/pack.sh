@@ -12,7 +12,7 @@ verpack_release_parse_repo_meta() {
 
     if [ -z "$repo_srcx" ] || [[ "$repo_srcx" != */* ]]; then
         echo "Invalid repo meta : '$repo_srcx'" >&2
-        exit 1
+        return 1
     fi
 
     echo "user=${repo_srcx%%/*}" >> "$GITHUB_OUTPUT"
@@ -40,18 +40,14 @@ verpack_release_check_repo_head() {
         tgt_comm=$(git -C target rev-parse "${sha_hash}^{commit}")
 
         if git -C target rev-parse --verify "${tgt_comm}~1" >/dev/null 2>&1; then
-
             chg_list=$(git -C target diff --name-only "${tgt_comm}~1" "$tgt_comm")
         else
-
             chg_list=$(git -C target diff-tree --no-commit-id --name-only -r "$tgt_comm")
         fi
 
     elif git -C target rev-parse --verify "HEAD~1" >/dev/null 2>&1; then
-
         chg_list=$(git -C target diff --name-only HEAD~1 HEAD)
     else
-
         chg_list=$(git -C target ls-tree -r --name-only HEAD)
     fi
 
@@ -143,7 +139,7 @@ verpack_release_mark_head_built() {
     fi
 
     local iso_dir
-    iso_dir="${iso_output_dir:-$(realpath -m "${wrk_root}/release/output/${prf_name}")}"
+    iso_dir="$(verpack_release_resolve_iso_base)"
     if [ ! -d "$iso_dir" ] || ! compgen -G "${iso_dir}/*.iso" >/dev/null; then
         echo "Error: no built ISO found in ${iso_dir}; skipping HEAD update" >&2
         return 1
@@ -163,6 +159,10 @@ verpack_release_mark_head_built() {
     fi
 
     if [ "$set_flag" = "true" ] && [ -d "${wrk_root}/target/.git" ]; then
+        # Ensure sparse-checkout allows writing state file outside source/<dir> when cone mode is active
+        if git -C "${wrk_root}/target" sparse-checkout list >/dev/null 2>&1; then
+            git -C "${wrk_root}/target" sparse-checkout add "$st_rel" 2>/dev/null || true
+        fi
         git config --global --add safe.directory "${wrk_root}/target"
         git -C "${wrk_root}/target" config user.name "${git_user_name:-verpack-bot}"
         git -C "${wrk_root}/target" config user.email "${git_user_email:-bot@users.noreply.github.com}"
@@ -190,7 +190,7 @@ verpack_release_build_chaptered() {
     src_inst="$(realpath -m "$raw_srcx")"
     tgt_srce="${src_inst}/airootfs"
     tgt_wrkr="$(realpath -m "${wrk_root}/release/worker/${prf_name}")"
-    tgt_outp="$(realpath -m "${wrk_root}/release/output/${prf_name}")"
+    tgt_outp="$(verpack_release_resolve_iso_base)"
 
     # Use sudo when non-root so the same function runs on sudo hosts and root containers
     local -a priv_cmd=()
@@ -215,7 +215,7 @@ verpack_release_build_chaptered() {
     elif [ -f "${src_inst}/packages.txt" ]; then
         pkg_list="${src_inst}/packages.txt"
     else
-        echo "Error: package list not found at ${src_inst}/packages.x86_4 or packages.txt" >&2
+        echo "Error: package list not found at ${src_inst}/packages.x86_64 or packages.txt" >&2
         return 1
     fi
 
@@ -269,54 +269,109 @@ verpack_release_make_containers() {
 }
 
 
-verpack_release_repository_push() {
+verpack_release_resolve_iso_base() {
 
-    # Runner working root directory during artifact upload
-    local wrk_root
+    # Runner working root directory and OS profile folder name
+    local wrk_root prf_dir
     wrk_root="$(pwd)"
+    prf_dir="${os_chapt:-${os_profile:-latest}}"
 
-    # Access key and secret key credentials for Internet Archive CLI authentication
-    local ia_key_a="${inar_acc:-${ia_akey:-${ia_access_key:-}}}"
-    local ia_key_b="${inar_sec:-${ia_skey:-${ia_secret_key:-}}}"
+    if [ -n "${iso_output_dir:-}" ]; then
+        realpath -m "${iso_output_dir}"
+    else
+        realpath -m "${wrk_root}/release/output/${prf_dir}"
+    fi
+}
 
-    # SourceForge SSH username, remote rsync path, private key secret, and temp key file path
-    local sf_login="${sofr_usr:-${sf_user:-}}"
-    local sf_pathx="${sofr_pth:-${sf_path:-${sf_repo_path:-}}}"
-    local sf_pkeyx="${sofr_key:-${sf_skey:-${sf_ssh_key:-}}}"
-    local sf_sshke="${HOME}/.ssh/id_ed25519_sf"
 
-    # OS profile directory name, Internet Archive item identifier, and ISO output folder
-    local prof_dir slug_tag iso_base
+verpack_release_repository_inar() {
+
+    if ! command -v ia >/dev/null 2>&1; then
+        python3 -m pip install --break-system-packages -q internetarchive || pip install -q internetarchive
+    fi
+
+    # Internet Archive credentials, profile identifier, item slug, and ISO output folder
+    local ia_key_a ia_key_b prof_dir slug_tag iso_base
+    ia_key_a="${inar_acc:-${ia_akey:-${ia_access_key:-}}}"
+    ia_key_b="${inar_sec:-${ia_skey:-${ia_secret_key:-}}}"
     prof_dir="${os_chapt:-${os_profile:-latest}}"
     slug_tag="${ia_item_prefix:-radova-iso}-${prof_dir}"
-    iso_base="${iso_output_dir:-$(realpath -m "${wrk_root}/release/output/${prof_dir}")}"
+    iso_base="$(verpack_release_resolve_iso_base)"
 
     if [ ! -d "$iso_base" ]; then
         echo "Error: ISO output directory not found at $iso_base" >&2
         return 1
     fi
 
-    # 1. Upload to Internet Archive (requires ia CLI and IAMARKET/IAS3 credentials)
-    if command -v ia >/dev/null 2>&1 && [ -n "$ia_key_a" ] && [ -n "$ia_key_b" ]; then
-        ia configure --iam-access-key "$ia_key_a" --iam-secret-key "$ia_key_b"
-        ia upload "$slug_tag" "$iso_base" --no-derive
-    else
-        echo "Warning: Internet Archive CLI or credentials not set; skipping IA upload for $iso_base" >&2
+    if ! compgen -G "${iso_base}/*.iso" >/dev/null; then
+        echo "Error: no ISO file found in $iso_base; cannot upload to Internet Archive" >&2
+        return 1
     fi
 
-    # 2. Upload to SourceForge via rsync using the SSH private key from secret
-    if [ -n "$sf_login" ] && [ -n "$sf_pathx" ] && [ -n "$sf_pkeyx" ]; then
-        mkdir -p "${HOME}/.ssh"
-        chmod 700 "${HOME}/.ssh"
-        printf '%s\n' "$sf_pkeyx" > "$sf_sshke"
-        chmod 600 "$sf_sshke"
-        ssh-keyscan -H frs.sourceforge.net >> "${HOME}/.ssh/known_hosts" 2>/dev/null
-        trap 'rm -f "$sf_sshke"' RETURN
+    if [ -z "$ia_key_a" ] && [ -z "$ia_key_b" ]; then
+        echo "Warning: Internet Archive credentials not set; skipping IA upload for $iso_base" >&2
+        return 0
+    fi
 
-        rsync -avh --progress \
-            -e "ssh -i $sf_sshke -o BatchMode=yes" \
-            "${iso_base}/" "${sf_login}@frs.sourceforge.net:${sf_pathx}/"
-    else
+    if [ -z "$ia_key_a" ] || [ -z "$ia_key_b" ]; then
+        echo "Error: incomplete Internet Archive credentials (both access key and secret key are required)" >&2
+        return 1
+    fi
+
+    # Upload to Internet Archive via ia CLI
+    ia configure --iam-access-key "$ia_key_a" --iam-secret-key "$ia_key_b"
+    ia upload "$slug_tag" "$iso_base" --no-derive
+}
+
+
+verpack_release_repository_sofg() {
+
+    # SourceForge SSH credentials, target FRS path, private key secret, and temp SSH key file
+    local sf_login sf_pathx sf_pkeyx sf_sshke iso_base
+    sf_login="${sofr_usr:-${sf_user:-}}"
+    sf_pathx="${sofr_pth:-${sf_path:-${sf_repo_path:-}}}"
+    sf_pkeyx="${sofr_key:-${sf_skey:-${sf_ssh_key:-}}}"
+    sf_sshke="${HOME}/.ssh/id_ed25519_sf"
+    iso_base="$(verpack_release_resolve_iso_base)"
+
+    if [ ! -d "$iso_base" ]; then
+        echo "Error: ISO output directory not found at $iso_base" >&2
+        return 1
+    fi
+
+    if ! compgen -G "${iso_base}/*.iso" >/dev/null; then
+        echo "Error: no ISO file found in $iso_base; skipping SF upload" >&2
+        return 1
+    fi
+
+    if ! command -v rsync >/dev/null 2>&1; then
+        echo "Error: rsync command not found; cannot upload to SourceForge" >&2
+        return 1
+    fi
+
+    if ! command -v ssh >/dev/null 2>&1; then
+        echo "Error: ssh command not found; cannot upload to SourceForge" >&2
+        return 1
+    fi
+
+    if [ -z "$sf_login" ] || [ -z "$sf_pathx" ] || [ -z "$sf_pkeyx" ]; then
         echo "Warning: SourceForge credentials, target path, or SSH key secret not set; skipping SF upload for $iso_base" >&2
+        return 0
     fi
+
+    if ! printf '%s\n' "$sf_pkeyx" | grep -q -- "-----BEGIN .*PRIVATE KEY-----"; then
+        echo "Error: invalid SSH private key format in sofr_key" >&2
+        return 1
+    fi
+
+    mkdir -p "${HOME}/.ssh"
+    chmod 700 "${HOME}/.ssh"
+    printf '%s\n' "$sf_pkeyx" > "$sf_sshke"
+    chmod 600 "$sf_sshke"
+    ssh-keyscan -H frs.sourceforge.net >> "${HOME}/.ssh/known_hosts" 2>/dev/null || true
+    trap 'rm -f "$sf_sshke"' RETURN
+
+    rsync -avh --progress \
+        -e "ssh -i $sf_sshke -o BatchMode=yes" \
+        "${iso_base}/" "${sf_login}@frs.sourceforge.net:${sf_pathx}/"
 }
