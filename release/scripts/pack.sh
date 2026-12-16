@@ -22,13 +22,15 @@ verpack_release_parse_repo_meta() {
 
 verpack_release_check_repo_head() {
 
-    # Target commit SHA, queued profile directory list, and node repository owner/name
-    local sha_hash="${meta_sha:-}"
-    local que_dirs="${queued_dirs:-}"
-    local usr_name="${repo_user:-}"
-    local rep_name="${repo_name:-}"
+    # Runner root directory, target commit SHA, queued profile CSV, and node repo owner/name
+    local wrk_root sha_hash que_dirs usr_name rep_name
+    wrk_root="$(pwd)"
+    sha_hash="${meta_sha:-}"
+    que_dirs="${queued_dirs:-}"
+    usr_name="${repo_user:-}"
+    rep_name="${repo_name:-}"
 
-    git config --global --add safe.directory "$(pwd)/target"
+    git config --global --add safe.directory "${wrk_root}/target"
     git -C target config core.fileMode false
 
     if [ -n "$sha_hash" ] && git -C target rev-parse --verify "${sha_hash}^{commit}" >/dev/null 2>&1; then
@@ -62,18 +64,25 @@ verpack_release_check_repo_head() {
     det_list=$(echo "$dir_rows" | paste -sd ',' -)
     act_list="${que_dirs:-$det_list}"
 
-    # Deduplicated list of OS profile names scheduled for release builds
+    # Deduplicated list of existing OS profile directories scheduled for release builds
     local -a prof_arr
-    mapfile -t prof_arr < <(
+    local prof_dir
+    prof_arr=()
+    while IFS= read -r prof_dir; do
+        if [ -d "${wrk_root}/target/source/${prof_dir}" ]; then
+            prof_arr+=("$prof_dir")
+        fi
+    done < <(
         printf '%s\n' "$act_list" \
             | tr ',' '\n' \
             | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' \
             | awk 'NF && !seen[$0]++'
     )
 
-    # Total detected profile count and batch size per workflow iteration
-    local tot_cnt="${#prof_arr[@]}"
-    local bch_size=2
+    # Total active profile count and batch size per workflow iteration
+    local tot_cnt bch_size
+    tot_cnt="${#prof_arr[@]}"
+    bch_size=2
 
     if [ "$tot_cnt" -eq 0 ]; then
 
@@ -90,8 +99,9 @@ verpack_release_check_repo_head() {
         return 0
     fi
 
-    # Active batch JSON array, remaining profile CSV, and remaining item count
-    local bch_json rem_list rem_cnt
+    # Active profile CSV, batch JSON array, remaining profile CSV, and remaining item count
+    local act_csv bch_json rem_list rem_cnt
+    act_csv=$(IFS=','; printf '%s' "${prof_arr[*]}")
     bch_json=$(printf '%s\n' "${prof_arr[@]:0:bch_size}" | jq -R . | jq -cs .)
     rem_cnt=$((tot_cnt - bch_size))
 
@@ -103,17 +113,16 @@ verpack_release_check_repo_head() {
         echo "batchs_have=false" >> "$GITHUB_OUTPUT"
     fi
 
-    echo "active_dirs=${act_list}" >> "$GITHUB_OUTPUT"
+    echo "active_dirs=${act_csv}" >> "$GITHUB_OUTPUT"
     echo "change_data=${det_list}" >> "$GITHUB_OUTPUT"
     echo "change_json=${bch_json}" >> "$GITHUB_OUTPUT"
-    echo "lister_dirs=${act_list}" >> "$GITHUB_OUTPUT"
+    echo "lister_dirs=${act_csv}" >> "$GITHUB_OUTPUT"
     echo "runers_list=${rem_list}" >> "$GITHUB_OUTPUT"
     echo "noders_user=${usr_name}" >> "$GITHUB_OUTPUT"
     echo "noders_repo=${rep_name}" >> "$GITHUB_OUTPUT"
     echo "change_repo=true" >> "$GITHUB_OUTPUT"
-    echo "Have change/: ${act_list} (batch=${bch_json}, remaining=${rem_list})"
+    echo "Have change/: ${act_csv} (batch=${bch_json}, remaining=${rem_list})"
 }
-
 
 verpack_release_build_chaptered() {
 
