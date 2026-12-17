@@ -93,7 +93,7 @@ jobs:
           publish_branch: site
           user_name: almuhdilkarim
           user_email: null@yuros.org
-          force_orphan: false
+          force_orphan: true
 
   handler:
     needs: [prepare, builder]
