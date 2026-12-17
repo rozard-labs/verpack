@@ -17,5 +17,6 @@ verpack_release_parse_site_make() {
     cp -fr "$work_dirs/target/marker/"* "$work_dirs/builder/" && 
     mv "$work_dirs/builder/storage" "$work_dirs/builder/static" &&
     hugo -s "$work_dirs/builder/" --config "$work_dirs/configs/main.yaml" -d "$work_dirs/website"
+    cp -fr "$work_dirs/builder/assets" "$work_dirs/website/" && 
     tree
 }
