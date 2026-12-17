@@ -8,10 +8,11 @@ set -euo pipefail
 
 verpack_release_parse_site_make() {
 
-    git clone $themes builder 
-    rm -fr builder/content builder/static
-    cp target/marker/* builder/
-    mv builder/storage /buider/static
+    work_dirs="$(pwd)"
+    git clone $themes "$work_dirs/builder" 
+    rm -fr "$work_dirs/builder/content" "$work_dirs/builder/static"
+    cp "$work_dirs/target/marker/"* "$work_dirs/builder/"
+    mv "$work_dirs/builder/storage" "$work_dirs/buider/static"
     cd builder &&
     hugo --config config/main.toml
     tree
