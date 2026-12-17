@@ -90,7 +90,7 @@ jobs:
         with:
           personal_token: ${{ env.ghtoken_a }}
           external_repository: ${{ env.nodeurlva }}
-          publish_dir: ${{ github.workspace }}/publish
+          publish_dir: ${{ github.workspace }}/public
           publish_branch: main
           user_name: almuhdilkarim
           user_email: null@yuros.org
