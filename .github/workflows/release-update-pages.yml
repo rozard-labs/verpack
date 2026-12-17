@@ -51,6 +51,7 @@ jobs:
           stat_val: ${{ github.event.client_payload.stat }}
           date_val: ${{ github.event.client_payload.date }}
           task_val: ${{ github.event.client_payload.taks }}
+          node_url: ${{ github.event.client_payload.node_repo }}
         run: |
           PAYLOAD=$(jq -n \
             --arg stat "$stat_val" \
