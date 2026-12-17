@@ -102,7 +102,7 @@ jobs:
           taskidval: ${{ github.event.client_payload.task_id }}
           bstatvalx: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
         run: |
-          datestr_a="Build (${bstatvalx}) pada$(date -u)"
+          datestr_a="Build (${bstatvalx}) pada $(date -u)"
           echo "task=$taskidval" >> "$GITHUB_OUTPUT"
           echo "date=$datestr_a" >> "$GITHUB_OUTPUT"
 
@@ -114,5 +114,11 @@ jobs:
           taskval_a: ${{ steps.message.outputs.task }}
           nodeurlva: ${{ github.event.client_payload.node_repo }}
         run: |
-          payload_a=$(jq -n \
-            --arg stat "$stat
+          payload_a="$(jq -n --arg stat "$statval_a" --arg task "$taskval_a" --arg date "$dateval_a" '{event_type: "pages-release-updated", client_payload: {stat: $stat, task: $task, date: $date}}')"
+
+          curl --fail --show-error --request POST \
+            --url "https://api.github.com/repos/${nodeurlva}/dispatches" \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${ghtoken_a}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --data "$payload_a"
