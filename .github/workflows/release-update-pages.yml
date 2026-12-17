@@ -4,11 +4,6 @@ on:
   repository_dispatch:
     types: [pages-release-updater]
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -32,6 +27,7 @@ jobs:
       - name: 1.3 Parsing repository name
         id: parse
         env:
+          repometaa: ${{ github.event.client_payload.node_repo }}
           repo_meta: ${{ github.event.client_payload.node_repo }}
         run: |
           source "$(pwd)/release/scripts/pack.sh"
@@ -43,35 +39,37 @@ jobs:
           repometaa: ${{ github.event.client_payload.node_repo }}
           contrepoa: ${{ github.event.client_payload.content_repo || '' }}
           contbrnch: ${{ github.event.client_payload.content_branch || 'main' }}
-          contsubdr: ${{ github.event.client_payload.content_subdir || 'content' }}
+          contsubdr: ${{ github.event.client_payload.content_subdir || 'marker/content' }}
+          storsubdr: ${{ github.event.client_payload.storage_subdir || 'marker/storage' }}
           themrepoa: ${{ github.event.client_payload.theme_repo || 'https://github.com/rozard-labs/maldive.git' }}
           thembrnch: ${{ github.event.client_payload.theme_branch || 'main' }}
           themsubdr: ${{ github.event.client_payload.theme_subdir || '.' }}
           themnamea: ${{ github.event.client_payload.theme_name || 'maldive' }}
           hugooutdr: ${{ github.workspace }}/public
         run: |
-          export contrepoa contbrnch contsubdr themrepoa thembrnch themsudbr themnamea hugooutdr
+          export contrepoa contbrnch contsubdr storsubdr themrepoa thembrnch themsubdr themnamea hugooutdr
           source "$(pwd)/release/scripts/webi.sh"
           verpack_release_parse_site_make
 
-      - name: 1.5 Upload Pages artifact
-        if: success()
-        uses: actions/upload-pages-artifact@v3
+      - name: 1.5 Upload build artifact
+        if: steps.build.outputs.status == 'success'
+        uses: actions/upload-artifact@v4
         with:
+          name: hugo-pages-site
           path: ${{ github.workspace }}/public
+          if-no-files-found: error
 
   handler:
     needs: [prepare]
     if: always() && needs.prepare.result != 'skipped'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: 4.1 Deploy to GitHub Pages
-        id: deployment
+      - name: 4.1 Download build artifact
         if: needs.prepare.outputs.bstatus_a == 'success'
-        uses: actions/deploy-pages@v4
+        uses: actions/download-artifact@v4
+        with:
+          name: hugo-pages-site
+          path: ${{ github.workspace }}/public
 
       - name: 4.2 Generate token for node repo (Org A)
         id: app-token
@@ -83,17 +81,32 @@ jobs:
           owner: ${{ needs.prepare.outputs.noders_user }}
           repositories: ${{ needs.prepare.outputs.noders_repo }}
 
-      - name: 4.3 Generate dummy content
+      - name: 4.3 Deploy to node repo GitHub Pages
+        if: needs.prepare.outputs.bstatus_a == 'success'
+        uses: peaceiris/actions-gh-pages@v4
+        env:
+          ghtoken_a: ${{ steps.app-token.outputs.token }}
+          nodeurlva: ${{ github.event.client_payload.node_repo }}
+        with:
+          github_token: ${{ env.ghtoken_a }}
+          external_repository: ${{ env.nodeurlva }}
+          publish_dir: ${{ github.workspace }}/public
+          publish_branch: gh-pages
+          user_name: almuhdilkarim
+          user_email: null@yuros.org
+          force_orphan: false
+
+      - name: 4.4 Generate dummy content
         id: message
         env:
           taskidval: ${{ github.event.client_payload.task_id }}
           bstatvalx: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
         run: |
-          datestr_a="Build (${bstatvalx}) pada $(date -u)"
+          datestr_a="Build (${bstatvalx}) pada$(date -u)"
           echo "task=$taskidval" >> "$GITHUB_OUTPUT"
           echo "date=$datestr_a" >> "$GITHUB_OUTPUT"
 
-      - name: 4.4 Sending output to node
+      - name: 4.5 Sending output to node
         env:
           ghtoken_a: ${{ steps.app-token.outputs.token }}
           statval_a: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
@@ -102,21 +115,4 @@ jobs:
           nodeurlva: ${{ github.event.client_payload.node_repo }}
         run: |
           payload_a=$(jq -n \
-            --arg stat "$statval_a" \
-            --arg task "$taskval_a" \
-            --arg date "$dateval_a" \
-            '{
-              event_type: "pages-release-updated",
-              client_payload: {
-                stat: $stat,
-                task: $task,
-                date: $date
-              }
-            }')
-
-          curl --fail --show-error --request POST \
-            --url "https://api.github.com/repos/${nodeurlva}/dispatches" \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${ghtoken_a}" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data "$payload_a"
+            --arg stat "$stat
