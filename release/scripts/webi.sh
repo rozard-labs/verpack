@@ -10,12 +10,12 @@ verpack_release_parse_site_make() {
 
     tree
     work_dirs="$(pwd)"
-    git clone $themes "$work_dirs/builder" 
+    git clone $themes "$work_dirs/builder" && 
    
     tree
-    rm -fr "$work_dirs/builder/content" "$work_dirs/builder/static"
-    cp "$work_dirs/target/marker/"* "$work_dirs/builder/"
-    mv "$work_dirs/builder/storage" "$work_dirs/buider/static"
+    rm -fr "$work_dirs/builder/content" "$work_dirs/builder/static" &&
+    cp "$work_dirs/target/marker/"* "$work_dirs/builder/" && 
+    mv "$work_dirs/builder/storage" "$work_dirs/buider/static" &&
     cd builder &&
     hugo --config config/main.toml
     tree
