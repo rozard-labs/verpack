@@ -8,6 +8,7 @@ set -euo pipefail
 
 verpack_release_parse_site_make() {
 
+    tree
     work_dirs="$(pwd)"
     git clone $themes "$work_dirs/builder" 
     rm -fr "$work_dirs/builder/content" "$work_dirs/builder/static"
