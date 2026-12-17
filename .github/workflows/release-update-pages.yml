@@ -43,7 +43,7 @@ jobs:
           hugo-version: "latest"
           extended: true
 
-      - name: 2.3 Generate token for node repo (Org A)
+      - name: 2.3 Generate token for node repo
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -53,7 +53,17 @@ jobs:
           owner: ${{ needs.prepare.outputs.noders_user }}
           repositories: ${{ needs.prepare.outputs.noders_repo }}
 
-      - name: 2.4 Build Sites
+      - name: 2.4 Checkout node content dir
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.client_payload.sha || 'main' }}
+          path: target
+          sparse-checkout: marker
+          sparse-checkout-cone-mode: true
+          token: ${{ steps.app-token.outputs.token }}
+          repository: ${{ github.event.client_payload.node_repo }}
+
+      - name: 2.5 Build Sites
         id: build
         env:
           repometaa: ${{ github.event.client_payload.node_repo }}
@@ -71,7 +81,7 @@ jobs:
           source "$(pwd)/release/scripts/webi.sh"
           verpack_release_parse_site_make
 
-      - name: 2.5 Upload build artifact
+      - name: 2.6 Upload build artifact
         if: steps.build.outputs.status == 'success'
         uses: actions/upload-artifact@v4
         with:
@@ -79,7 +89,7 @@ jobs:
           path: ${{ github.workspace }}/public
           if-no-files-found: error
 
-      - name: 2.6 Deploy to node repo GitHub Pages
+      - name: 2.7 Deploy to node repo GitHub Pages
         if: steps.build.outputs.status == 'success'
         uses: peaceiris/actions-gh-pages@v4
         env:
