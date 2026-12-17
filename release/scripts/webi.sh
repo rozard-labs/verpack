@@ -15,7 +15,7 @@ verpack_release_parse_site_make() {
 
     tree
     rm -fr "$work_dirs/builder/content"
-    cp -fr "$work_dirs/target/marker/"* "$work_dirs/builder/"
+    cp -r "$work_dirs/target/marker/"* "$work_dirs/builder/"
 
     if hugo -s "$work_dirs/builder/" --config "$work_dirs/builder/configs/main.toml" -d "$work_dirs/website"; then
         status_val="success"
