@@ -87,8 +87,8 @@ jobs:
           ghtoken_a: ${{ steps.app-token.outputs.token }}
           nodeurlva: ${{ github.event.client_payload.node_repo }}
         with:
-          personal_token: ${{ env.ghtoken_a }}
-          external_repository: ${{ env.nodeurlva }}
+          personal_token: ${{ steps.app-token.outputs.token }}
+          external_repository: ${{ github.event.client_payload.node_repo }}
           publish_dir: ${{ github.workspace }}/website
           publish_branch: site
           user_name: almuhdilkarim
