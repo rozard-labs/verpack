@@ -39,18 +39,21 @@ jobs:
           owner: ${{ needs.prepare.outputs.noders_user }}
           repositories: ${{ needs.prepare.outputs.noders_repo }}
           
-      - name: Make callback signal 
-        id: proses
+      - name: 4.2 Generate dummy content
+        id: message
+        env:
+          task_id: ${{ github.event.client_payload.task_id }}
         run: |
-          result="Testing connection done at $(date -u)"
-          echo "hasil=$result" >> $GITHUB_OUTPUT
+          DATE="Build (${build_status}) pada $(date -u)"
+          echo "task=$task_id" >> "$GITHUB_OUTPUT"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
       - name: 4.3 Sending output to node
         env:
           gh_token: ${{ steps.app-token.outputs.token }}
-          stat_val: ${{ github.event.client_payload.stat }}
-          date_val: ${{ github.event.client_payload.date }}
-          task_val: ${{ github.event.client_payload.taks }}
+          stat_val: ${{ job.status }}
+          date_val: ${{ steps.message.outputs.date }}
+          task_val: ${{ steps.message.outputs.task }}
           node_url: ${{ github.event.client_payload.node_repo }}
         run: |
           PAYLOAD=$(jq -n \
