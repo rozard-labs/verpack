@@ -1,0 +1,26 @@
+name: Pages Release Updater
+
+on:
+  repository_dispatch:
+    types: [content-release-updater]
+
+jobs:
+  send-echo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make callback signal 
+        id: proses
+        run: |
+          result="Testing connection done at $(date -u)"
+          echo "hasil=$result" >> $GITHUB_OUTPUT
+
+      - name: Send Callback signal
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.NODE_KEYS }}
+        run: |
+          gh api repos/${{ inputs.node_repo }}/dispatches \
+            -f event_type="selesai-proses" \
+            -f client_payload[task_stat]="${{ job.status }}" \
+            -f client_payload[task_jobs]="${{ inputs.task_jobs }}" \
+            -f client_payload[task_data]="${{ steps.proses.outputs.result }}
