@@ -319,7 +319,7 @@ verpack_release_repository_inar() {
     fi
 
     # Upload to Internet Archive via ia CLI
-    ia configure --iam-access-key "$ia_key_a" --iam-secret-key "$ia_key_b"
+    printf '%s\n%s\n' "$ia_key_a" "$ia_key_b" | ia configure
     ia upload "$slug_tag" "$iso_base" --no-derive
 }
 
