@@ -4,12 +4,18 @@ on:
   repository_dispatch:
     types: [pages-release-updater]
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
       noders_user: ${{ steps.parse.outputs.user }}
       noders_repo: ${{ steps.parse.outputs.repo }}
+      bstatus_a: ${{ steps.build.outputs.status }}
 
     steps:
       - name: 1.1 Checkout host repository
@@ -17,19 +23,57 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 1.2 Parsing repository name
+      - name: 1.2 Install Hugo
+        uses: peaceiris/actions-hugo@v3
+        with:
+          hugo-version: "latest"
+          extended: true
+
+      - name: 1.3 Parsing repository name
         id: parse
         env:
-          repo_meta: ${{ github.event.client_payload.node_repo }}
+          repometaa: ${{ github.event.client_payload.node_repo }}
         run: |
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
+      - name: 1.4 Build Sites
+        id: build
+        env:
+          repometaa: ${{ github.event.client_payload.node_repo }}
+          contrepoa: ${{ github.event.client_payload.content_repo || '' }}
+          contbrnch: ${{ github.event.client_payload.content_branch || 'main' }}
+          contsubdr: ${{ github.event.client_payload.content_subdir || 'content' }}
+          themrepoa: ${{ github.event.client_payload.theme_repo || 'https://github.com/rozard-labs/maldive.git' }}
+          thembrnch: ${{ github.event.client_payload.theme_branch || 'main' }}
+          themsubdr: ${{ github.event.client_payload.theme_subdir || '.' }}
+          themnamea: ${{ github.event.client_payload.theme_name || 'maldive' }}
+          hugooutdr: ${{ github.workspace }}/public
+        run: |
+          export contrepoa contbrnch contsubdr themrepoa thembrnch themsudbr themnamea hugooutdr
+          source "$(pwd)/release/scripts/webi.sh"
+          verpack_release_parse_site_make
+
+      - name: 1.5 Upload Pages artifact
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ github.workspace }}/public
+
   handler:
     needs: [prepare]
+    if: always() && needs.prepare.result != 'skipped'
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: 4.1 Generate token for node repo (Org A)
+      - name: 4.1 Deploy to GitHub Pages
+        id: deployment
+        if: needs.prepare.outputs.bstatus_a == 'success'
+        uses: actions/deploy-pages@v4
+
+      - name: 4.2 Generate token for node repo (Org A)
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
@@ -38,40 +82,41 @@ jobs:
           private-key: ${{ secrets.APPS_KEYS }}
           owner: ${{ needs.prepare.outputs.noders_user }}
           repositories: ${{ needs.prepare.outputs.noders_repo }}
-          
-      - name: 4.2 Generate dummy content
+
+      - name: 4.3 Generate dummy content
         id: message
         env:
-          task_id: ${{ github.event.client_payload.task_id }}
+          taskidval: ${{ github.event.client_payload.task_id }}
+          bstatvalx: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
         run: |
-          DATE="Build (${build_status}) pada $(date -u)"
-          echo "task=$task_id" >> "$GITHUB_OUTPUT"
-          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+          datestr_a="Build (${bstatvalx}) pada $(date -u)"
+          echo "task=$taskidval" >> "$GITHUB_OUTPUT"
+          echo "date=$datestr_a" >> "$GITHUB_OUTPUT"
 
-      - name: 4.3 Sending output to node
+      - name: 4.4 Sending output to node
         env:
-          gh_token: ${{ steps.app-token.outputs.token }}
-          stat_val: ${{ job.status }}
-          date_val: ${{ steps.message.outputs.date }}
-          task_val: ${{ steps.message.outputs.task }}
-          node_url: ${{ github.event.client_payload.node_repo }}
+          ghtoken_a: ${{ steps.app-token.outputs.token }}
+          statval_a: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
+          dateval_a: ${{ steps.message.outputs.date }}
+          taskval_a: ${{ steps.message.outputs.task }}
+          nodeurlva: ${{ github.event.client_payload.node_repo }}
         run: |
-          PAYLOAD=$(jq -n \
-            --arg stat "$stat_val" \
-            --arg task "$task_val" \
-            --arg date "$date_val" \
+          payload_a=$(jq -n \
+            --arg stat "$statval_a" \
+            --arg task "$taskval_a" \
+            --arg date "$dateval_a" \
             '{
               event_type: "pages-release-updated",
               client_payload: {
                 stat: $stat,
                 task: $task,
-                date: $date,
+                date: $date
               }
             }')
 
           curl --fail --show-error --request POST \
-            --url "https://api.github.com/repos/${node_url}/dispatches" \
+            --url "https://api.github.com/repos/${nodeurlva}/dispatches" \
             --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${gh_token}" \
+            --header "Authorization: Bearer ${ghtoken_a}" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data "$PAYLOAD"
+            --data "$payload_a"
