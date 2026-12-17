@@ -10,7 +10,6 @@ jobs:
     outputs:
       noders_user: ${{ steps.parse.outputs.user }}
       noders_repo: ${{ steps.parse.outputs.repo }}
-      bstatus_a: ${{ steps.build.outputs.status }}
 
     steps:
       - name: 1.1 Checkout host repository
@@ -18,22 +17,43 @@ jobs:
         with:
           submodules: recursive
 
-      - name: 1.2 Install Hugo
+      - name: 1.3 Parsing repository name
+        id: parse
+        env:
+          repometaa: ${{ github.event.client_payload.node_repo }}
+        run: |
+          source "$(pwd)/release/scripts/pack.sh"
+          verpack_release_parse_repo_meta
+
+  builder:
+    needs: [prepare]
+    runs-on: ubuntu-latest
+    outputs:
+      bstatus_a: ${{ steps.build.outputs.status }}
+
+    steps:
+      - name: 2.1 Checkout host repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: 2.2 Install Hugo
         uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: "latest"
           extended: true
 
-      - name: 1.3 Parsing repository name
-        id: parse
-        env:
-          repometaa: ${{ github.event.client_payload.node_repo }}
-          repo_meta: ${{ github.event.client_payload.node_repo }}
-        run: |
-          source "$(pwd)/release/scripts/pack.sh"
-          verpack_release_parse_repo_meta
+      - name: 2.3 Generate token for node repo (Org A)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          permission-contents: write
+          client-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ needs.prepare.outputs.noders_user }}
+          repositories: ${{ needs.prepare.outputs.noders_repo }}
 
-      - name: 1.4 Build Sites
+      - name: 2.4 Build Sites
         id: build
         env:
           repometaa: ${{ github.event.client_payload.node_repo }}
@@ -51,7 +71,7 @@ jobs:
           source "$(pwd)/release/scripts/webi.sh"
           verpack_release_parse_site_make
 
-      - name: 1.5 Upload build artifact
+      - name: 2.5 Upload build artifact
         if: steps.build.outputs.status == 'success'
         uses: actions/upload-artifact@v4
         with:
@@ -59,30 +79,8 @@ jobs:
           path: ${{ github.workspace }}/public
           if-no-files-found: error
 
-  handler:
-    needs: [prepare]
-    if: always() && needs.prepare.result != 'skipped'
-    runs-on: ubuntu-latest
-    steps:
-      - name: 4.1 Download build artifact
-        if: needs.prepare.outputs.bstatus_a == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: hugo-pages-site
-          path: ${{ github.workspace }}/public
-
-      - name: 4.2 Generate token for node repo (Org A)
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          permission-contents: write
-          client-id: ${{ secrets.APPS_UNIQ }}
-          private-key: ${{ secrets.APPS_KEYS }}
-          owner: ${{ needs.prepare.outputs.noders_user }}
-          repositories: ${{ needs.prepare.outputs.noders_repo }}
-
-      - name: 4.3 Deploy to node repo GitHub Pages
-        if: needs.prepare.outputs.bstatus_a == 'success'
+      - name: 2.6 Deploy to node repo GitHub Pages
+        if: steps.build.outputs.status == 'success'
         uses: peaceiris/actions-gh-pages@v4
         env:
           ghtoken_a: ${{ steps.app-token.outputs.token }}
@@ -96,20 +94,35 @@ jobs:
           user_email: null@yuros.org
           force_orphan: false
 
-      - name: 4.4 Generate dummy content
+  handler:
+    needs: [prepare, builder]
+    if: always() && needs.prepare.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 3.1 Generate token for node repo (Org A)
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          permission-contents: write
+          client-id: ${{ secrets.APPS_UNIQ }}
+          private-key: ${{ secrets.APPS_KEYS }}
+          owner: ${{ needs.prepare.outputs.noders_user }}
+          repositories: ${{ needs.prepare.outputs.noders_repo }}
+
+      - name: 3.2 Generate dummy content
         id: message
         env:
           taskidval: ${{ github.event.client_payload.task_id }}
-          bstatvalx: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
+          bstatvalx: ${{ needs.builder.outputs.bstatus_a || 'unknown' }}
         run: |
           datestr_a="Build (${bstatvalx}) pada $(date -u)"
           echo "task=$taskidval" >> "$GITHUB_OUTPUT"
           echo "date=$datestr_a" >> "$GITHUB_OUTPUT"
 
-      - name: 4.5 Sending output to node
+      - name: 3.3 Sending output to node
         env:
           ghtoken_a: ${{ steps.app-token.outputs.token }}
-          statval_a: ${{ needs.prepare.outputs.bstatus_a || 'unknown' }}
+          statval_a: ${{ needs.builder.outputs.bstatus_a || 'unknown' }}
           dateval_a: ${{ steps.message.outputs.date }}
           taskval_a: ${{ steps.message.outputs.task }}
           nodeurlva: ${{ github.event.client_payload.node_repo }}
