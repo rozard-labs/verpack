@@ -319,7 +319,10 @@ verpack_release_repository_inar() {
     fi
 
     # Upload to Internet Archive via ia CLI
-    printf '%s\n%s\n' "$ia_key_a" "$ia_key_b" | ia configure
+    mkdir -p "${HOME}/.config"
+    printf '[s3]\naccess = %s\nsecret = %s\n' "$(echo "${ia_key_a}")" "$(echo "${ia_key_b}")" > "${HOME}/.config/ia.ini"
+    
+    chmod 600 "${HOME}/.config/ia.ini"
     ia upload "$slug_tag" "$iso_base" --no-derive
 }
 
