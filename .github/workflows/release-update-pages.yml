@@ -58,7 +58,7 @@ jobs:
             --arg task "$task_val" \
             --arg date "$date_val" \
             '{
-              event_type: "distro-release-updated",
+              event_type: "pages-release-updated",
               client_payload: {
                 stat: $stat,
                 task: $task,
