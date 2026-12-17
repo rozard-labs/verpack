@@ -25,7 +25,6 @@ jobs:
           source "$(pwd)/release/scripts/pack.sh"
           verpack_release_parse_repo_meta
 
-
   handler:
     needs: [prepare]
     runs-on: ubuntu-latest
