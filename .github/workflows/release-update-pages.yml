@@ -58,24 +58,17 @@ jobs:
         with:
           ref: ${{ github.event.client_payload.sha || 'main' }}
           path: target
+          sparse-checkout: marker
+          sparse-checkout-cone-mode: true
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.node_repo }}
 
       - name: 2.5 Build Sites
         id: build
         env:
-          repometaa: ${{ github.event.client_payload.node_repo }}
-          contrepoa: ${{ github.event.client_payload.content_repo || '' }}
-          contbrnch: ${{ github.event.client_payload.content_branch || 'main' }}
-          contsubdr: ${{ github.event.client_payload.content_subdir || 'marker/content' }}
-          storsubdr: ${{ github.event.client_payload.storage_subdir || 'marker/storage' }}
-          themrepoa: ${{ github.event.client_payload.theme_repo || 'https://github.com/rozard-labs/maldive.git' }}
-          thembrnch: ${{ github.event.client_payload.theme_branch || 'main' }}
-          themsubdr: ${{ github.event.client_payload.theme_subdir || '.' }}
-          themnamea: ${{ github.event.client_payload.theme_name || 'maldive' }}
-          hugooutdr: ${{ github.workspace }}/public
+          themes: ${{ github.event.client_payload.theme_repo || 'https://github.com/rozard-labs/maldive.git' }}
         run: |
-          export contrepoa contbrnch contsubdr storsubdr themrepoa thembrnch themsubdr themnamea hugooutdr
+          export themes
           source "$(pwd)/release/scripts/webi.sh"
           verpack_release_parse_site_make
 
