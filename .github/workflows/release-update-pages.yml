@@ -88,7 +88,7 @@ jobs:
           ghtoken_a: ${{ steps.app-token.outputs.token }}
           nodeurlva: ${{ github.event.client_payload.node_repo }}
         with:
-          github_token: ${{ env.ghtoken_a }}
+          personal_token: ${{ env.ghtoken_a }}
           external_repository: ${{ env.nodeurlva }}
           publish_dir: ${{ github.workspace }}/public
           publish_branch: gh-pages
