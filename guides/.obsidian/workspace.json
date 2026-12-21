@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "github/create release secret.md",
+                "file": "github/secret-access.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "create release secret"
+              "title": "secret-access"
             }
           }
         ]
@@ -190,8 +190,10 @@
   },
   "active": "db952f4e252a46f5",
   "lastOpenFiles": [
-    "github/secret-access.md",
+    "github/add-mirror-list.md",
     "github/create release secret.md",
+    "github/make-repo-action.md",
+    "github/secret-access.md",
     "github/setup.md"
   ]
 }
